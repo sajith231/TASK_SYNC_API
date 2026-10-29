@@ -1,6 +1,7 @@
 from django.db import models
 
 class StockReport(models.Model):
+    id = models.BigAutoField(primary_key=True)
     client_id = models.CharField(max_length=50, db_index=True)
 
     code = models.CharField(max_length=30)

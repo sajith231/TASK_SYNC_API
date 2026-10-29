@@ -13,7 +13,7 @@ class StockSummary(models.Model):
         barcodelength  > 0         →  SUM(cost * quantity) across acc_productbatch
     """
 
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
 
     total_products = models.IntegerField(default=0)
     total_stock_value = models.DecimalField(

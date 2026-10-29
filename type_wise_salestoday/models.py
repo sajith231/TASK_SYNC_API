@@ -1,7 +1,7 @@
 from django.db import models
 
 class TypeWiseSalesToday(models.Model):
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
     type = models.CharField(max_length=30)
     nettotal = models.DecimalField(max_digits=15, decimal_places=3)
     billcount = models.IntegerField()

@@ -31,7 +31,7 @@ class Misel(models.Model):
 
 
 class AccMaster(models.Model):
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
     code = models.CharField(max_length=30)
     name = models.CharField(max_length=200, blank=True, null=True)
     super_code = models.CharField(max_length=5, blank=True, null=True)
@@ -51,7 +51,7 @@ class AccMaster(models.Model):
 
 
 class AccLedgers(models.Model):
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
     code = models.CharField(max_length=30)
     particulars = models.CharField(max_length=500, blank=True, null=True)
     debit = models.DecimalField(max_digits=15, decimal_places=2, blank=True, null=True)
@@ -69,7 +69,7 @@ class AccLedgers(models.Model):
 
 
 class AccInvmast(models.Model):
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
     slno = models.BigIntegerField(blank=True, null=True)  # ✅ NEW
     modeofpayment = models.CharField(max_length=10, blank=True, null=True)
     customerid = models.CharField(max_length=30, blank=True, null=True)
@@ -88,7 +88,7 @@ class AccInvmast(models.Model):
 
 
 class CashAndBankAccMaster(models.Model):
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
     code = models.CharField(max_length=30)
     name = models.CharField(max_length=250)
     super_code = models.CharField(max_length=5, blank=True, null=True)
@@ -106,7 +106,7 @@ class CashAndBankAccMaster(models.Model):
 
 class AccTtServicemaster(models.Model):
     # FIXED: Use AutoField for id and make slno a regular field with unique constraint per client
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
     slno = models.IntegerField()
     type = models.CharField(max_length=20, blank=True, null=True)
     code = models.CharField(max_length=30, blank=True, null=True)
@@ -125,7 +125,7 @@ class AccTtServicemaster(models.Model):
 
 class SalesToday(models.Model):
     """Sales records from acc_invmast where billno > 0"""
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
     slno = models.BigIntegerField(blank=True, null=True)   # ⭐ ADDED
     nettotal = models.DecimalField(max_digits=15, decimal_places=3, blank=True, null=True)
     billno = models.IntegerField(blank=True, null=True)
@@ -146,7 +146,7 @@ class SalesToday(models.Model):
 
 class PurchaseToday(models.Model):
     """Purchase records from acc_purchasemaster where billno > 0"""
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
     net = models.DecimalField(max_digits=15, decimal_places=3, blank=True, null=True)
     billno = models.IntegerField(blank=True, null=True)
     pbillno = models.IntegerField(blank=True, null=True)
@@ -170,7 +170,7 @@ class PurchaseToday(models.Model):
 
 class PurchaseToday(models.Model):
     """Purchase records from acc_purchasemaster where billno > 0"""
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
     net = models.DecimalField(max_digits=15, decimal_places=3, blank=True, null=True)
     billno = models.IntegerField(blank=True, null=True)
     pbillno = models.IntegerField(blank=True, null=True)
@@ -190,7 +190,7 @@ class PurchaseToday(models.Model):
 
 class SalesDaywise(models.Model):
     """Sales summary by date for last 8 days"""
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
     date = models.DateField()
     total_bills = models.IntegerField(default=0)
     total_amount = models.DecimalField(max_digits=15, decimal_places=3, default=0)
@@ -207,7 +207,7 @@ class SalesDaywise(models.Model):
 
 class SalesMonthwise(models.Model):
     """Sales summary by month for current year"""
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
     month_name = models.CharField(max_length=20)  # e.g., "January 2025"
     month_number = models.IntegerField()  # 1-12
     year = models.IntegerField()
@@ -229,7 +229,7 @@ class SalesMonthwise(models.Model):
 
 class SalesReturnReport(models.Model):
     """Sales return records from acc_invoicereturn"""
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
     date = models.DateField(blank=True, null=True)
     invno = models.IntegerField(blank=True, null=True)
     net = models.DecimalField(max_digits=12, decimal_places=3, blank=True, null=True)
@@ -249,7 +249,7 @@ class SalesReturnReport(models.Model):
 
 class PurchaseDaywise(models.Model):
     """Purchase summary by date for last 8 days"""
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
     date = models.DateField()
     total_bills = models.IntegerField(default=0)
     total_amount = models.DecimalField(max_digits=15, decimal_places=3, default=0)
@@ -266,7 +266,7 @@ class PurchaseDaywise(models.Model):
 
 class PurchaseMonthwise(models.Model):
     """Purchase summary by month for current financial year"""
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
     month_name = models.CharField(max_length=20)
     month_number = models.IntegerField()
     year = models.IntegerField()
@@ -290,7 +290,7 @@ class PurchaseMonthwise(models.Model):
 
 class SalesReturnDaywise(models.Model):
     """Sales return summary by date for last 8 days"""
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
     date = models.DateField()
     total_bills = models.IntegerField(default=0)
     total_amount = models.DecimalField(max_digits=15, decimal_places=3, default=0)
@@ -307,7 +307,7 @@ class SalesReturnDaywise(models.Model):
 
 class SalesReturnMonthwise(models.Model):
     """Sales return summary by month for current financial year"""
-    id = models.AutoField(primary_key=True)
+    id = models.BigAutoField(primary_key=True)
     month_name = models.CharField(max_length=20)   # e.g. "April 2025"
     month_number = models.IntegerField()            # 1-12
     year = models.IntegerField()
