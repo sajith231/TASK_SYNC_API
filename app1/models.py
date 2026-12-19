@@ -6,6 +6,7 @@ class AccUsers(models.Model):
     role = models.CharField(max_length=30, blank=True, null=True)
     accountcode = models.CharField(max_length=30, blank=True, null=True)
     client_id = models.CharField(max_length=100)
+    notification_token = models.TextField(blank=True, null=True)
 
     class Meta:
         db_table = 'acc_users'
