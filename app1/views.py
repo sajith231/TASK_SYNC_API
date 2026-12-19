@@ -23,26 +23,19 @@ class UploadAccUsersAPI(APIView):
 
         try:
             with transaction.atomic():
-                # The sync is a full replacement, but notification tokens are
-                # device-owned data and are not included in the sync payload.
-                # Keep them by user id before replacing the rows.
-                existing_tokens = dict(
-                    AccUsers.objects.filter(client_id=client_id)
-                    .exclude(notification_token__isnull=True)
-                    .exclude(notification_token='')
-                    .values_list('id', 'notification_token')
-                )
-
-                AccUsers.objects.filter(client_id=client_id).delete()
-
+                # Sync only fields owned by the source system. Existing rows
+                # are updated in place, so notification_token and the database
+                # row itself are preserved. Users missing from this payload are
+                # also left untouched.
                 for item in data:
-                    AccUsers.objects.create(
+                    AccUsers.objects.update_or_create(
                         id=item['id'],
-                        pass_field=item['pass'],
-                        role=item.get('role'),
-                        accountcode=item.get('accountcode'),
                         client_id=client_id,
-                        notification_token=existing_tokens.get(item['id'])
+                        defaults={
+                            'pass_field': item['pass'],
+                            'role': item.get('role'),
+                            'accountcode': item.get('accountcode'),
+                        }
                     )
 
             return Response({"message": f"{len(data)} users uploaded for client_id {client_id}."}, status=201)
