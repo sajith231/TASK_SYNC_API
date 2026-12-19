@@ -169,26 +169,6 @@ class PurchaseToday(models.Model):
 
 
 
-class PurchaseToday(models.Model):
-    """Purchase records from acc_purchasemaster where billno > 0"""
-    id = models.BigAutoField(primary_key=True)
-    net = models.DecimalField(max_digits=15, decimal_places=3, blank=True, null=True)
-    billno = models.IntegerField(blank=True, null=True)
-    pbillno = models.IntegerField(blank=True, null=True)
-    date = models.DateField(blank=True, null=True)
-    total = models.DecimalField(max_digits=12, decimal_places=3, blank=True, null=True)
-    suppliername = models.CharField(max_length=250, blank=True, null=True)
-    client_id = models.CharField(max_length=100)
-
-    class Meta:
-        db_table = 'purchase_today'
-        managed = True
-        indexes = [
-            models.Index(fields=['client_id', 'date']),
-            models.Index(fields=['billno']),
-        ]
-
-
 class SalesDaywise(models.Model):
     """Sales summary by date for last 8 days"""
     id = models.BigAutoField(primary_key=True)
