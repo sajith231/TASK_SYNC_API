@@ -23,6 +23,11 @@ class UploadAccUsersAPI(APIView):
 
         try:
             with transaction.atomic():
+                incoming_ids = {str(item.get('id')).strip() for item in data if item.get('id')}
+                AccUsers.objects.filter(client_id=client_id).exclude(
+                    id__in=incoming_ids
+                ).delete()
+
                 # Sync only fields owned by the source system. Existing rows
                 # are updated in place, so notification_token and the database
                 # row itself are preserved. Users missing from this payload are
@@ -410,6 +415,9 @@ class UploadAccTtServicemasterAPI(APIView):
             if not isinstance(data, list):
                 logger.error(f"Expected list but got {type(data)}")
                 return Response({"error": "Expected list"}, status=400)
+
+            # Clear the previous snapshot even when the source sends an empty list.
+            AccTtServicemaster.objects.filter(client_id=client_id).delete()
             
             if len(data) == 0:
                 logger.warning("Empty data array received")
