@@ -4,6 +4,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from .models import TenderCash
+from django.db import transaction
 
 
 # ===============================
@@ -34,28 +35,23 @@ def upload_tendercash(request):
             status=400
         )
 
-    # 🔥 Clear old client data
-    TenderCash.objects.filter(client_id=client_id).delete()
-
-    objs = []
-    for row in payload:
-        objs.append(
-            TenderCash(
+    with transaction.atomic():
+        for row in payload:
+            TenderCash.objects.update_or_create(
                 client_id=client_id,
                 mslno=row.get("mslno"),
                 tender_code=row.get("tender_code"),
-                amount=row.get("amount"),
-                currency_code=row.get("currency_code"),
-                currency_name=row.get("currency_name"),
+                defaults={
+                    "amount": row.get("amount"),
+                    "currency_code": row.get("currency_code"),
+                    "currency_name": row.get("currency_name"),
+                },
             )
-        )
-
-    TenderCash.objects.bulk_create(objs, batch_size=500)
 
     return JsonResponse({
         "status": "success",
         "client_id": client_id,
-        "inserted": len(objs)
+        "synced": len(payload)
     }, status=201)
 
 

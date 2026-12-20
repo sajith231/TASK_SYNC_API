@@ -17,30 +17,30 @@ def upload_stock_report(request):
             return Response({"error": "Expected list"}, status=400)
 
         with transaction.atomic():
-            # Delete only this client's previous data
-            StockReport.objects.filter(client_id=client_id).delete()
-
-            objs = [
-                StockReport(
+            for i in data:
+                # productcode is the stable SQL Anywhere product key; code is
+                # retained as a fallback for older clients.
+                productcode = i.get("productcode") or i.get("product_code")
+                if not productcode:
+                    continue
+                StockReport.objects.update_or_create(
                     client_id=client_id,
-                    code=i.get("product_code"),      # SQL Anywhere field
-                    name=i.get("product_name"),      # SQL Anywhere field
-                    productcode=i.get("productcode"),
-                    barcode=i.get("barcode"),
-                    bmrp=i.get("bmrp"),
-                    salesprice=i.get("salesprice"),
-                    quantity=i.get("quantity"),
-                    cost=i.get("cost"),
+                    productcode=productcode,
+                    defaults={
+                        "code": i.get("product_code") or i.get("code"),
+                        "name": i.get("product_name") or i.get("name"),
+                        "barcode": i.get("barcode"),
+                        "bmrp": i.get("bmrp"),
+                        "salesprice": i.get("salesprice"),
+                        "quantity": i.get("quantity"),
+                        "cost": i.get("cost"),
+                    },
                 )
-                for i in data
-            ]
-
-            StockReport.objects.bulk_create(objs, batch_size=1000)
 
         return Response({
             "status": "success",
             "client_id": client_id,
-            "records": len(objs)
+            "records": len(data)
         })
 
     except Exception as e:

@@ -2,6 +2,7 @@ import json
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from .models import AccSalesType
+from django.db import transaction
 
 
 @csrf_exempt
@@ -18,24 +19,22 @@ def upload_acc_sales_types(request):
     except Exception:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
 
-    # ✅ Delete only THIS client's data
-    AccSalesType.objects.filter(client_id=client_id).delete()
-
-    objs = [
-        AccSalesType(
-            cd=row.get("cd"),
-            name=row.get("name"),
-            client_id=client_id
-        )
-        for row in data
-        if row.get("cd")
-    ]
-
-    AccSalesType.objects.bulk_create(objs)
+    # Upsert by the source-system key.  Keeping the existing rows avoids the
+    # table-wide client delete and its lock contention during concurrent syncs.
+    with transaction.atomic():
+        for row in data:
+            cd = row.get("cd")
+            if not cd:
+                continue
+            AccSalesType.objects.update_or_create(
+                client_id=client_id,
+                cd=cd,
+                defaults={"name": row.get("name")},
+            )
 
     return JsonResponse({
         "status": "success",
-        "inserted": len(objs)
+        "synced": len([row for row in data if row.get("cd")])
     })
 
 

@@ -27,7 +27,7 @@ class UploadStockSummaryAPI(APIView):
         "barcode_mode":      false
     }
 
-    Upserts one row per client_id (delete-then-insert).
+    Upserts one row per client_id without deleting the existing row.
     """
 
     def post(self, request):
@@ -56,14 +56,13 @@ class UploadStockSummaryAPI(APIView):
             )
 
         try:
-            # One summary row per client — always replace
-            StockSummary.objects.filter(client_id=client_id).delete()
-
-            StockSummary.objects.create(
-                total_products    = int(data.get("total_products", 0)),
-                total_stock_value = data.get("total_stock_value", 0),
-                barcode_mode      = data.get("barcode_mode", "BGR"),   # ← string now
-                client_id         = client_id,
+            StockSummary.objects.update_or_create(
+                client_id=client_id,
+                defaults={
+                    "total_products": int(data.get("total_products", 0)),
+                    "total_stock_value": data.get("total_stock_value", 0),
+                    "barcode_mode": data.get("barcode_mode", "BGR"),
+                },
             )
 
             return Response(

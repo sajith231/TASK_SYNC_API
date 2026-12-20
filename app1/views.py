@@ -23,11 +23,6 @@ class UploadAccUsersAPI(APIView):
 
         try:
             with transaction.atomic():
-                incoming_ids = {str(item.get('id')).strip() for item in data if item.get('id')}
-                AccUsers.objects.filter(client_id=client_id).exclude(
-                    id__in=incoming_ids
-                ).delete()
-
                 # Sync only fields owned by the source system. Existing rows
                 # are updated in place, so notification_token and the database
                 # row itself are preserved. Users missing from this payload are
@@ -80,20 +75,20 @@ class UploadMiselAPI(APIView):
             return Response({"error": "Expected a list of misel items."}, status=400)
 
         try:
-            Misel.objects.filter(client_id=client_id).delete()
-
             for item in data:
-                Misel.objects.create(
+                Misel.objects.update_or_create(
+                    client_id=client_id,
                     firm_name=item.get('firm_name'),
-                    address=item.get('address'),
-                    phones=item.get('phones'),
-                    mobile=item.get('mobile'),
-                    address1=item.get('address1'),
-                    address2=item.get('address2'),
-                    address3=item.get('address3'),
-                    pagers=item.get('pagers'),
-                    tinno=item.get('tinno'),
-                    client_id=client_id
+                    defaults={
+                        'address': item.get('address'),
+                        'phones': item.get('phones'),
+                        'mobile': item.get('mobile'),
+                        'address1': item.get('address1'),
+                        'address2': item.get('address2'),
+                        'address3': item.get('address3'),
+                        'pagers': item.get('pagers'),
+                        'tinno': item.get('tinno'),
+                    },
                 )
 
             return Response({"message": f"{len(data)} misel records uploaded for client_id {client_id}."}, status=201)
@@ -130,7 +125,6 @@ class UploadAccMasterAPI(APIView):
     def post(self, request):
         data = request.data
         client_id = request.query_params.get('client_id')
-        append = request.query_params.get('append', 'false').lower() == 'true'
 
         if not client_id:
             return Response({"error": "Missing client_id in query parameters."}, status=400)
@@ -139,9 +133,6 @@ class UploadAccMasterAPI(APIView):
             return Response({"error": "Expected a list of acc_master items."}, status=400)
 
         try:
-            if not append:
-                AccMaster.objects.filter(client_id=client_id).delete()
-
             for item in data:
                 acc_master, created = AccMaster.objects.update_or_create(
                     code=item['code'],
@@ -159,7 +150,7 @@ class UploadAccMasterAPI(APIView):
                     }
                 )
 
-            action = "appended" if append else "uploaded (old data cleared)"
+            action = "synced"
             return Response({"message": f"{len(data)} acc_master records {action} for client_id {client_id}."}, status=201)
 
         except Exception as e:
@@ -195,7 +186,6 @@ class UploadAccLedgersAPI(APIView):
     def post(self, request):
         data = request.data
         client_id = request.query_params.get('client_id')
-        append = request.query_params.get('append', 'false').lower() == 'true'
 
         if not client_id:
             return Response({"error": "Missing client_id in query parameters."}, status=400)
@@ -204,24 +194,23 @@ class UploadAccLedgersAPI(APIView):
             return Response({"error": "Expected a list of acc_ledgers items."}, status=400)
 
         try:
-            if not append:
-                AccLedgers.objects.filter(client_id=client_id).delete()
-
             for item in data:
-                AccLedgers.objects.create(
+                AccLedgers.objects.update_or_create(
+                    client_id=client_id,
                     code=item['code'],
-                    particulars=item.get('particulars'),
-                    debit=item.get('debit'),
-                    credit=item.get('credit'),
-                    entry_mode=item.get('entry_mode'),
                     entry_date=item.get('entry_date'),
                     voucher_no=item.get('voucher_no'),
-                    narration=item.get('narration'),
-                    super_code=item.get('super_code'),
-                    client_id=client_id
+                    defaults={
+                        'particulars': item.get('particulars'),
+                        'debit': item.get('debit'),
+                        'credit': item.get('credit'),
+                        'entry_mode': item.get('entry_mode'),
+                        'narration': item.get('narration'),
+                        'super_code': item.get('super_code'),
+                    },
                 )
 
-            action = "appended" if append else "uploaded (old data cleared)"
+            action = "synced"
             return Response({"message": f"{len(data)} acc_ledgers records {action} for client_id {client_id}."}, status=201)
 
         except Exception as e:
@@ -269,9 +258,6 @@ class UploadAccInvmastAPI(APIView):
             return Response({"error": "Expected a list of acc_invmast items."}, status=400)
 
         try:
-            # keep existing behaviour
-            AccInvmast.objects.filter(client_id=client_id).delete()
-
             for item in data:
                 invdate = item.get('invdate')
                 if invdate:
@@ -280,20 +266,22 @@ class UploadAccInvmastAPI(APIView):
                     except Exception:
                         invdate = None
 
-                AccInvmast.objects.create(
-                    slno=item.get('slno'),        # ✅ NEW
-                    modeofpayment=item.get('modeofpayment'),
-                    customerid=item.get('customerid'),
-                    invdate=invdate,
-                    nettotal=item.get('nettotal'),
-                    paid=item.get('paid'),
-                    bill_ref=item.get('bill_ref'),
-
-                    # 🔹 NEW (unchanged behaviour)
-                    userid=item.get('userid'),
-                    type=item.get('type'),
-
-                    client_id=client_id
+                slno = item.get('slno')
+                lookup = {'client_id': client_id, 'slno': slno} if slno is not None else {
+                    'client_id': client_id, 'bill_ref': item.get('bill_ref'), 'invdate': invdate
+                }
+                AccInvmast.objects.update_or_create(
+                    **lookup,
+                    defaults={
+                        'modeofpayment': item.get('modeofpayment'),
+                        'customerid': item.get('customerid'),
+                        'invdate': invdate,
+                        'nettotal': item.get('nettotal'),
+                        'paid': item.get('paid'),
+                        'bill_ref': item.get('bill_ref'),
+                        'userid': item.get('userid'),
+                        'type': item.get('type'),
+                    },
                 )
 
             return Response(
@@ -339,7 +327,6 @@ class UploadCashAndBankAccMasterAPI(APIView):
     def post(self, request):
         data = request.data
         client_id = request.query_params.get('client_id')
-        force_clear = request.query_params.get('force_clear', 'false').lower() == 'true'
 
         if not client_id:
             return Response({"error": "Missing client_id in query parameters."}, status=400)
@@ -348,26 +335,23 @@ class UploadCashAndBankAccMasterAPI(APIView):
             return Response({"error": "Expected a list of cashandbankaccmaster items."}, status=400)
 
         try:
-            # Always clear existing data first to avoid duplicate key errors
-            deleted_count = CashAndBankAccMaster.objects.filter(client_id=client_id).delete()[0]
-            if deleted_count > 0:
-                logger.info(f"Deleted {deleted_count} existing cashandbankaccmaster records for client {client_id}")
-            
-            # If empty list, just return success after clearing
+            # Empty payloads are a no-op; existing client data is preserved.
             if len(data) == 0:
-                return Response({"message": f"Cleared cashandbankaccmaster data for client_id {client_id}."}, status=200)
+                return Response({"message": f"No cashandbankaccmaster changes for client_id {client_id}."}, status=200)
 
             # Insert new records
             for item in data:
-                CashAndBankAccMaster.objects.create(
+                CashAndBankAccMaster.objects.update_or_create(
+                    client_id=client_id,
                     code=item['code'],
-                    name=item['name'],
-                    super_code=item.get('super_code'),
-                    opening_balance=item.get('opening_balance'),
-                    opening_date=item.get('opening_date'),
-                    debit=item.get('debit'),
-                    credit=item.get('credit'),
-                    client_id=client_id
+                    defaults={
+                        'name': item['name'],
+                        'super_code': item.get('super_code'),
+                        'opening_balance': item.get('opening_balance'),
+                        'opening_date': item.get('opening_date'),
+                        'debit': item.get('debit'),
+                        'credit': item.get('credit'),
+                    },
                 )
 
             return Response({"message": f"{len(data)} cashandbankaccmaster records uploaded for client_id {client_id}."}, status=201)
@@ -416,19 +400,12 @@ class UploadAccTtServicemasterAPI(APIView):
                 logger.error(f"Expected list but got {type(data)}")
                 return Response({"error": "Expected list"}, status=400)
 
-            # Clear the previous snapshot even when the source sends an empty list.
-            AccTtServicemaster.objects.filter(client_id=client_id).delete()
-            
             if len(data) == 0:
                 logger.warning("Empty data array received")
                 return Response({"message": "No data to upload"}, status=200)
             
             # Log first record for debugging
             logger.info(f"Received {len(data)} records. First record: {data[0] if data else 'None'}")
-            
-            # Delete existing records
-            deleted_count = AccTtServicemaster.objects.filter(client_id=client_id).delete()[0]
-            logger.info(f"Deleted {deleted_count} existing records for client {client_id}")
             
             # Insert new records
             created_count = 0
@@ -446,12 +423,14 @@ class UploadAccTtServicemasterAPI(APIView):
                         logger.error(f"Record {idx}: slno is None. Data: {row}")
                         continue
                     
-                    AccTtServicemaster.objects.create(
+                    AccTtServicemaster.objects.update_or_create(
+                        client_id=client_id,
                         slno=slno_value,
-                        type=row.get('type'),
-                        code=row.get('code'),
-                        name=row.get('name'),
-                        client_id=client_id
+                        defaults={
+                            'type': row.get('type'),
+                            'code': row.get('code'),
+                            'name': row.get('name'),
+                        },
                     )
                     created_count += 1
                     
@@ -516,29 +495,26 @@ class UploadSalesTodayAPI(APIView):
             return Response({"error": "Expected a list of sales_today items."}, status=400)
 
         try:
-            # Clear existing data
-            SalesToday.objects.filter(client_id=client_id).delete()
-
-            bulk = []
-
             for item in data:
-                bulk.append(
-                    SalesToday(
-                        slno=item.get('slno') or item.get('SLNO'),   # ⭐ FIX
-                        nettotal=item.get('nettotal') or item.get('NETTOTAL'),
-                        billno=item.get('billno') or item.get('BILLNO'),
-                        type=item.get('type') or item.get('TYPE'),
-                        userid=item.get('userid') or item.get('USERID'),
-                        invdate=item.get('invdate') or item.get('INVDATE'),
-                        customername=item.get('customername') or item.get('CUSTOMERNAME'),
-                        client_id=client_id
-                    )
+                slno = item.get('slno') or item.get('SLNO')
+                lookup = {'client_id': client_id, 'slno': slno} if slno is not None else {
+                    'client_id': client_id, 'billno': item.get('billno') or item.get('BILLNO'),
+                    'invdate': item.get('invdate') or item.get('INVDATE')
+                }
+                SalesToday.objects.update_or_create(
+                    **lookup,
+                    defaults={
+                        'nettotal': item.get('nettotal') or item.get('NETTOTAL'),
+                        'billno': item.get('billno') or item.get('BILLNO'),
+                        'type': item.get('type') or item.get('TYPE'),
+                        'userid': item.get('userid') or item.get('USERID'),
+                        'invdate': item.get('invdate') or item.get('INVDATE'),
+                        'customername': item.get('customername') or item.get('CUSTOMERNAME'),
+                    },
                 )
 
-            SalesToday.objects.bulk_create(bulk)
-
             return Response({
-                "message": f"{len(bulk)} sales_today records uploaded for client_id {client_id}."
+                "message": f"{len(data)} sales_today records synced for client_id {client_id}."
             }, status=201)
 
         except Exception as e:
@@ -583,19 +559,17 @@ class UploadPurchaseTodayAPI(APIView):
             return Response({"error": "Expected a list of purchase_today items."}, status=400)
 
         try:
-            # Clear existing data
-            PurchaseToday.objects.filter(client_id=client_id).delete()
-
-            # Insert new records
             for item in data:
-                PurchaseToday.objects.create(
-                    net=item.get('net'),
+                PurchaseToday.objects.update_or_create(
+                    client_id=client_id,
                     billno=item.get('billno'),
                     pbillno=item.get('pbillno'),
                     date=item.get('date'),
-                    total=item.get('total'),
-                    suppliername=item.get('suppliername'),
-                    client_id=client_id
+                    defaults={
+                        'net': item.get('net'),
+                        'total': item.get('total'),
+                        'suppliername': item.get('suppliername'),
+                    },
                 )
 
             return Response({
@@ -642,16 +616,14 @@ class UploadSalesDaywiseAPI(APIView):
             return Response({"error": "Expected a list of sales_daywise items."}, status=400)
 
         try:
-            # Clear existing data for this client
-            SalesDaywise.objects.filter(client_id=client_id).delete()
-
-            # Insert new records
             for item in data:
-                SalesDaywise.objects.create(
+                SalesDaywise.objects.update_or_create(
+                    client_id=client_id,
                     date=item.get('date'),
-                    total_bills=item.get('total_bills', 0),
-                    total_amount=item.get('total_amount', 0),
-                    client_id=client_id
+                    defaults={
+                        'total_bills': item.get('total_bills', 0),
+                        'total_amount': item.get('total_amount', 0),
+                    },
                 )
 
             return Response({
@@ -699,19 +671,16 @@ class UploadSalesMonthwiseAPI(APIView):
             )
 
         try:
-            # ✅ IMPORTANT FIX: DELETE FULL FINANCIAL YEAR DATA
-            # (Financial year spans 2 calendar years)
-            SalesMonthwise.objects.filter(client_id=client_id).delete()
-
-            # Insert new records
             for item in data:
-                SalesMonthwise.objects.create(
-                    month_name=item.get('month_name'),
+                SalesMonthwise.objects.update_or_create(
+                    client_id=client_id,
                     month_number=item.get('month_number'),
                     year=item.get('year'),
-                    total_bills=item.get('total_bills', 0),
-                    total_amount=item.get('total_amount', 0),
-                    client_id=client_id
+                    defaults={
+                        'month_name': item.get('month_name'),
+                        'total_bills': item.get('total_bills', 0),
+                        'total_amount': item.get('total_amount', 0),
+                    },
                 )
 
             return Response({
@@ -760,18 +729,16 @@ class UploadSalesReturnReportAPI(APIView):
             return Response({"error": "Expected a list of salesreturn_report items."}, status=400)
 
         try:
-            # Clear existing data
-            SalesReturnReport.objects.filter(client_id=client_id).delete()
-
-            # Insert new records
             for item in data:
-                SalesReturnReport.objects.create(
-                    date=item.get('date'),
+                SalesReturnReport.objects.update_or_create(
+                    client_id=client_id,
                     invno=item.get('invno'),
-                    net=item.get('net'),
-                    customername=item.get('customername'),
-                    userid=item.get('userid'),
-                    client_id=client_id
+                    date=item.get('date'),
+                    defaults={
+                        'net': item.get('net'),
+                        'customername': item.get('customername'),
+                        'userid': item.get('userid'),
+                    },
                 )
 
             return Response({
@@ -813,15 +780,16 @@ class UploadPurchaseDaywiseAPI(APIView):
         data = request.data
         if not isinstance(data, list):
             return Response({'error': 'Expected a list'}, status=400)
-        PurchaseDaywise.objects.filter(client_id=client_id).delete()
         created = 0
         for row in data:
             try:
-                PurchaseDaywise.objects.create(
-                    date=row['date'],
-                    total_bills=row.get('total_bills', 0),
-                    total_amount=row.get('total_amount', 0),
+                PurchaseDaywise.objects.update_or_create(
                     client_id=client_id,
+                    date=row['date'],
+                    defaults={
+                        'total_bills': row.get('total_bills', 0),
+                        'total_amount': row.get('total_amount', 0),
+                    },
                 )
                 created += 1
             except Exception:
@@ -847,17 +815,18 @@ class UploadPurchaseMonthwiseAPI(APIView):
         data = request.data
         if not isinstance(data, list):
             return Response({'error': 'Expected a list'}, status=400)
-        PurchaseMonthwise.objects.filter(client_id=client_id).delete()
         created = 0
         for row in data:
             try:
-                PurchaseMonthwise.objects.create(
-                    month_name=row['month_name'],
+                PurchaseMonthwise.objects.update_or_create(
+                    client_id=client_id,
                     month_number=row['month_number'],
                     year=row['year'],
-                    total_bills=row.get('total_bills', 0),
-                    total_amount=row.get('total_amount', 0),
-                    client_id=client_id,
+                    defaults={
+                        'month_name': row['month_name'],
+                        'total_bills': row.get('total_bills', 0),
+                        'total_amount': row.get('total_amount', 0),
+                    },
                 )
                 created += 1
             except Exception:
@@ -901,15 +870,16 @@ class UploadSalesReturnDaywiseAPI(APIView):
             return Response({'error': 'Expected a list of salesreturn_daywise items.'}, status=400)
  
         try:
-            SalesReturnDaywise.objects.filter(client_id=client_id).delete()
             created = 0
             for row in data:
                 try:
-                    SalesReturnDaywise.objects.create(
-                        date=row['date'],
-                        total_bills=row.get('total_bills', 0),
-                        total_amount=row.get('total_amount', 0),
+                    SalesReturnDaywise.objects.update_or_create(
                         client_id=client_id,
+                        date=row['date'],
+                        defaults={
+                            'total_bills': row.get('total_bills', 0),
+                            'total_amount': row.get('total_amount', 0),
+                        },
                     )
                     created += 1
                 except Exception:
@@ -946,17 +916,18 @@ class UploadSalesReturnMonthwiseAPI(APIView):
             return Response({'error': 'Expected a list of salesreturn_monthwise items.'}, status=400)
  
         try:
-            SalesReturnMonthwise.objects.filter(client_id=client_id).delete()
             created = 0
             for row in data:
                 try:
-                    SalesReturnMonthwise.objects.create(
-                        month_name=row['month_name'],
+                    SalesReturnMonthwise.objects.update_or_create(
+                        client_id=client_id,
                         month_number=row['month_number'],
                         year=row['year'],
-                        total_bills=row.get('total_bills', 0),
-                        total_amount=row.get('total_amount', 0),
-                        client_id=client_id,
+                        defaults={
+                            'month_name': row['month_name'],
+                            'total_bills': row.get('total_bills', 0),
+                            'total_amount': row.get('total_amount', 0),
+                        },
                     )
                     created += 1
                 except Exception:

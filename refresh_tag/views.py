@@ -1,6 +1,7 @@
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from .models import RefreshTag
+from django.db import transaction
 
 
 @api_view(["POST"])
@@ -14,26 +15,19 @@ def upload_refresh_tag(request):
     if not isinstance(data, list):
         return Response({"error": "Expected list"}, status=400)
 
-    # clear old client data
-    RefreshTag.objects.filter(client_id=client_id).delete()
-
-    objs = []
-    for row in data:
-        objs.append(
-            RefreshTag(
+    with transaction.atomic():
+        for row in data:
+            RefreshTag.objects.update_or_create(
                 client_id=client_id,
                 edate=row.get("edate"),
                 etime=row.get("etime"),
                 userid=row.get("userid"),
-                remark=row.get("remark"),
+                defaults={"remark": row.get("remark")},
             )
-        )
-
-    RefreshTag.objects.bulk_create(objs, batch_size=1000)
 
     return Response({
         "success": True,
-        "count": len(objs)
+        "count": len(data)
     })
 
 

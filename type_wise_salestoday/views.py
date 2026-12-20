@@ -71,21 +71,21 @@ class UploadTypeWiseSalesTodayAPI(APIView):
         try:
             aggregated, today = aggregate_by_type(request.data)
 
-            # clear old data (client rows are replaced wholesale each sync)
-            TypeWiseSalesToday.objects.filter(client_id=client_id).delete()
-
-            bulk = [TypeWiseSalesToday(
-                type=r["TYPE"],
-                nettotal=r["NETTOTAL"],
-                billcount=r["BILLCOUNT"],
-                client_id=client_id
-            ) for r in aggregated]
-
-            TypeWiseSalesToday.objects.bulk_create(bulk)
+            # `type` is the source key and is unique per client. Update the
+            # matching summary row instead of deleting every client row.
+            for r in aggregated:
+                TypeWiseSalesToday.objects.update_or_create(
+                    client_id=client_id,
+                    type=r["TYPE"],
+                    defaults={
+                        "nettotal": r["NETTOTAL"],
+                        "billcount": r["BILLCOUNT"],
+                    },
+                )
 
             return Response({
                 "message": "Type wise sales today synced",
-                "records": len(bulk),
+                "records": len(aggregated),
                 "date": today
             }, status=201)
 
