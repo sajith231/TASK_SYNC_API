@@ -56,6 +56,8 @@ class UploadStockSummaryAPI(APIView):
             )
 
         try:
+            if request.query_params.get("append", "").lower() != "true":
+                StockSummary.objects.filter(client_id=client_id).delete()
             StockSummary.objects.update_or_create(
                 client_id=client_id,
                 defaults={

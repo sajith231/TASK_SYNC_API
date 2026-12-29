@@ -10,6 +10,8 @@ def upload_eventlog(request):
     data = request.data.get("data", [])
 
     with transaction.atomic():
+        if request.query_params.get("append", "").lower() != "true":
+            EventLog.objects.filter(client_id=client_id).delete()
         for row in data:
             EventLog.objects.update_or_create(
                 client_id=client_id,

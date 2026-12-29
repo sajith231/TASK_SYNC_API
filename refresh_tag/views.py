@@ -16,6 +16,8 @@ def upload_refresh_tag(request):
         return Response({"error": "Expected list"}, status=400)
 
     with transaction.atomic():
+        if request.GET.get("append", "").lower() != "true":
+            RefreshTag.objects.filter(client_id=client_id).delete()
         for row in data:
             RefreshTag.objects.update_or_create(
                 client_id=client_id,

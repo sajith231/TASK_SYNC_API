@@ -10,6 +10,25 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+def _replace_or_append_snapshot(model, client_id, rows, make_object, append=False):
+    """Replace one client's snapshot, or append a subsequent upload batch."""
+    with transaction.atomic():
+        if not append:
+            model.objects.filter(client_id=client_id).delete()
+
+        objects = [make_object(row, client_id) for row in rows]
+        if objects:
+            model.objects.bulk_create(objects, batch_size=1000)
+
+        return len(objects)
+
+
+def _clear_snapshot_for_new_upload(model, client_id, request):
+    """Clear only this client's old snapshot before a non-appended upload."""
+    if request.query_params.get('append', '').lower() != 'true':
+        model.objects.filter(client_id=client_id).delete()
+
+
 class UploadAccUsersAPI(APIView):
     def post(self, request):
         data = request.data
@@ -75,6 +94,7 @@ class UploadMiselAPI(APIView):
             return Response({"error": "Expected a list of misel items."}, status=400)
 
         try:
+            _clear_snapshot_for_new_upload(Misel, client_id, request)
             for item in data:
                 Misel.objects.update_or_create(
                     client_id=client_id,
@@ -133,25 +153,26 @@ class UploadAccMasterAPI(APIView):
             return Response({"error": "Expected a list of acc_master items."}, status=400)
 
         try:
-            for item in data:
-                acc_master, created = AccMaster.objects.update_or_create(
+            count = _replace_or_append_snapshot(
+                AccMaster,
+                client_id,
+                data,
+                lambda item, cid: AccMaster(
                     code=item['code'],
-                    client_id=client_id,
-                    defaults={
-                        'name': item.get('name'),
-                        'super_code': item.get('super_code'),
-                        'opening_balance': item.get('opening_balance'),
-                        'debit': item.get('debit'),
-                        'credit': item.get('credit'),
-                        'place': item.get('place'),
-                        'phone2': item.get('phone2'),
-                        'openingdepartment': item.get('openingdepartment'),
-                        'area': item.get('area') if item.get('area') else None,
-                    }
-                )
-
-            action = "synced"
-            return Response({"message": f"{len(data)} acc_master records {action} for client_id {client_id}."}, status=201)
+                    client_id=cid,
+                    name=item.get('name'),
+                    super_code=item.get('super_code'),
+                    opening_balance=item.get('opening_balance'),
+                    debit=item.get('debit'),
+                    credit=item.get('credit'),
+                    place=item.get('place'),
+                    phone2=item.get('phone2'),
+                    openingdepartment=item.get('openingdepartment'),
+                    area=item.get('area') or None,
+                ),
+                append=request.query_params.get('append', '').lower() == 'true',
+            )
+            return Response({"message": f"{count} acc_master records synced for client_id {client_id}."}, status=201)
 
         except Exception as e:
             logger.error(f"Error in UploadAccMasterAPI: {str(e)}\n{traceback.format_exc()}")
@@ -194,24 +215,25 @@ class UploadAccLedgersAPI(APIView):
             return Response({"error": "Expected a list of acc_ledgers items."}, status=400)
 
         try:
-            for item in data:
-                AccLedgers.objects.update_or_create(
-                    client_id=client_id,
+            count = _replace_or_append_snapshot(
+                AccLedgers,
+                client_id,
+                data,
+                lambda item, cid: AccLedgers(
+                    client_id=cid,
                     code=item['code'],
                     entry_date=item.get('entry_date'),
                     voucher_no=item.get('voucher_no'),
-                    defaults={
-                        'particulars': item.get('particulars'),
-                        'debit': item.get('debit'),
-                        'credit': item.get('credit'),
-                        'entry_mode': item.get('entry_mode'),
-                        'narration': item.get('narration'),
-                        'super_code': item.get('super_code'),
-                    },
-                )
-
-            action = "synced"
-            return Response({"message": f"{len(data)} acc_ledgers records {action} for client_id {client_id}."}, status=201)
+                    particulars=item.get('particulars'),
+                    debit=item.get('debit'),
+                    credit=item.get('credit'),
+                    entry_mode=item.get('entry_mode'),
+                    narration=item.get('narration'),
+                    super_code=item.get('super_code'),
+                ),
+                append=request.query_params.get('append', '').lower() == 'true',
+            )
+            return Response({"message": f"{count} acc_ledgers records synced for client_id {client_id}."}, status=201)
 
         except Exception as e:
             logger.error(f"Error in UploadAccLedgersAPI: {str(e)}\n{traceback.format_exc()}")
@@ -258,34 +280,30 @@ class UploadAccInvmastAPI(APIView):
             return Response({"error": "Expected a list of acc_invmast items."}, status=400)
 
         try:
-            for item in data:
-                invdate = item.get('invdate')
-                if invdate:
-                    try:
-                        invdate = datetime.strptime(invdate, "%Y-%m-%d").date()
-                    except Exception:
-                        invdate = None
-
-                slno = item.get('slno')
-                lookup = {'client_id': client_id, 'slno': slno} if slno is not None else {
-                    'client_id': client_id, 'bill_ref': item.get('bill_ref'), 'invdate': invdate
-                }
-                AccInvmast.objects.update_or_create(
-                    **lookup,
-                    defaults={
-                        'modeofpayment': item.get('modeofpayment'),
-                        'customerid': item.get('customerid'),
-                        'invdate': invdate,
-                        'nettotal': item.get('nettotal'),
-                        'paid': item.get('paid'),
-                        'bill_ref': item.get('bill_ref'),
-                        'userid': item.get('userid'),
-                        'type': item.get('type'),
-                    },
-                )
+            count = _replace_or_append_snapshot(
+                AccInvmast,
+                client_id,
+                data,
+                lambda item, cid: AccInvmast(
+                    client_id=cid,
+                    slno=item.get('slno'),
+                    modeofpayment=item.get('modeofpayment'),
+                    customerid=item.get('customerid'),
+                    invdate=(
+                        datetime.strptime(item['invdate'], "%Y-%m-%d").date()
+                        if item.get('invdate') else None
+                    ),
+                    nettotal=item.get('nettotal'),
+                    paid=item.get('paid'),
+                    bill_ref=item.get('bill_ref'),
+                    userid=item.get('userid'),
+                    type=item.get('type'),
+                ),
+                append=request.query_params.get('append', '').lower() == 'true',
+            )
 
             return Response(
-                {"message": f"{len(data)} acc_invmast records uploaded for client_id {client_id}."},
+                {"message": f"{count} acc_invmast records synced for client_id {client_id}."},
                 status=201
             )
 
@@ -335,10 +353,7 @@ class UploadCashAndBankAccMasterAPI(APIView):
             return Response({"error": "Expected a list of cashandbankaccmaster items."}, status=400)
 
         try:
-            # Empty payloads are a no-op; existing client data is preserved.
-            if len(data) == 0:
-                return Response({"message": f"No cashandbankaccmaster changes for client_id {client_id}."}, status=200)
-
+            _clear_snapshot_for_new_upload(CashAndBankAccMaster, client_id, request)
             # Insert new records
             for item in data:
                 CashAndBankAccMaster.objects.update_or_create(
@@ -388,6 +403,7 @@ class UploadAccTtServicemasterAPI(APIView):
         Upload acc_tt_servicemaster data with enhanced error handling
         """
         try:
+            _clear_snapshot_for_new_upload(AccTtServicemaster, client_id, request)
             data = request.data
             client_id = request.query_params.get('client_id')
             
@@ -495,6 +511,7 @@ class UploadSalesTodayAPI(APIView):
             return Response({"error": "Expected a list of sales_today items."}, status=400)
 
         try:
+            _clear_snapshot_for_new_upload(SalesToday, client_id, request)
             for item in data:
                 slno = item.get('slno') or item.get('SLNO')
                 lookup = {'client_id': client_id, 'slno': slno} if slno is not None else {
@@ -559,6 +576,7 @@ class UploadPurchaseTodayAPI(APIView):
             return Response({"error": "Expected a list of purchase_today items."}, status=400)
 
         try:
+            _clear_snapshot_for_new_upload(PurchaseToday, client_id, request)
             for item in data:
                 PurchaseToday.objects.update_or_create(
                     client_id=client_id,
@@ -616,6 +634,7 @@ class UploadSalesDaywiseAPI(APIView):
             return Response({"error": "Expected a list of sales_daywise items."}, status=400)
 
         try:
+            _clear_snapshot_for_new_upload(SalesDaywise, client_id, request)
             for item in data:
                 SalesDaywise.objects.update_or_create(
                     client_id=client_id,
@@ -671,6 +690,7 @@ class UploadSalesMonthwiseAPI(APIView):
             )
 
         try:
+            _clear_snapshot_for_new_upload(SalesMonthwise, client_id, request)
             for item in data:
                 SalesMonthwise.objects.update_or_create(
                     client_id=client_id,
@@ -729,6 +749,7 @@ class UploadSalesReturnReportAPI(APIView):
             return Response({"error": "Expected a list of salesreturn_report items."}, status=400)
 
         try:
+            _clear_snapshot_for_new_upload(SalesReturnReport, client_id, request)
             for item in data:
                 SalesReturnReport.objects.update_or_create(
                     client_id=client_id,
@@ -780,6 +801,7 @@ class UploadPurchaseDaywiseAPI(APIView):
         data = request.data
         if not isinstance(data, list):
             return Response({'error': 'Expected a list'}, status=400)
+        _clear_snapshot_for_new_upload(PurchaseDaywise, client_id, request)
         created = 0
         for row in data:
             try:
@@ -815,6 +837,7 @@ class UploadPurchaseMonthwiseAPI(APIView):
         data = request.data
         if not isinstance(data, list):
             return Response({'error': 'Expected a list'}, status=400)
+        _clear_snapshot_for_new_upload(PurchaseMonthwise, client_id, request)
         created = 0
         for row in data:
             try:
@@ -868,6 +891,7 @@ class UploadSalesReturnDaywiseAPI(APIView):
         data = request.data
         if not isinstance(data, list):
             return Response({'error': 'Expected a list of salesreturn_daywise items.'}, status=400)
+        _clear_snapshot_for_new_upload(SalesReturnDaywise, client_id, request)
  
         try:
             created = 0
@@ -914,6 +938,7 @@ class UploadSalesReturnMonthwiseAPI(APIView):
         data = request.data
         if not isinstance(data, list):
             return Response({'error': 'Expected a list of salesreturn_monthwise items.'}, status=400)
+        _clear_snapshot_for_new_upload(SalesReturnMonthwise, client_id, request)
  
         try:
             created = 0

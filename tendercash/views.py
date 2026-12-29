@@ -36,6 +36,8 @@ def upload_tendercash(request):
         )
 
     with transaction.atomic():
+        if request.GET.get("append", "").lower() != "true":
+            TenderCash.objects.filter(client_id=client_id).delete()
         for row in payload:
             TenderCash.objects.update_or_create(
                 client_id=client_id,

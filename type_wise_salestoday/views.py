@@ -71,6 +71,9 @@ class UploadTypeWiseSalesTodayAPI(APIView):
         try:
             aggregated, today = aggregate_by_type(request.data)
 
+            if request.query_params.get("append", "").lower() != "true":
+                TypeWiseSalesToday.objects.filter(client_id=client_id).delete()
+
             # `type` is the source key and is unique per client. Update the
             # matching summary row instead of deleting every client row.
             for r in aggregated:

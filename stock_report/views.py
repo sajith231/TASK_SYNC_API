@@ -16,26 +16,32 @@ def upload_stock_report(request):
         if not isinstance(data, list):
             return Response({"error": "Expected list"}, status=400)
 
+        append = request.GET.get("append", "").lower() == "true"
         with transaction.atomic():
+            if not append:
+                StockReport.objects.filter(client_id=client_id).delete()
+
+            objects = []
             for i in data:
                 # productcode is the stable SQL Anywhere product key; code is
                 # retained as a fallback for older clients.
                 productcode = i.get("productcode") or i.get("product_code")
                 if not productcode:
                     continue
-                StockReport.objects.update_or_create(
+                objects.append(StockReport(
                     client_id=client_id,
                     productcode=productcode,
-                    defaults={
-                        "code": i.get("product_code") or i.get("code"),
-                        "name": i.get("product_name") or i.get("name"),
-                        "barcode": i.get("barcode"),
-                        "bmrp": i.get("bmrp"),
-                        "salesprice": i.get("salesprice"),
-                        "quantity": i.get("quantity"),
-                        "cost": i.get("cost"),
-                    },
-                )
+                    code=i.get("product_code") or i.get("code"),
+                    name=i.get("product_name") or i.get("name"),
+                    barcode=i.get("barcode"),
+                    bmrp=i.get("bmrp"),
+                    salesprice=i.get("salesprice"),
+                    quantity=i.get("quantity"),
+                    cost=i.get("cost"),
+                ))
+
+            if objects:
+                StockReport.objects.bulk_create(objects, batch_size=1000)
 
         return Response({
             "status": "success",

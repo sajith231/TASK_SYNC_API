@@ -28,6 +28,8 @@ def upload_pdc(request):
         )
 
     with transaction.atomic():
+        if request.query_params.get("append", "").lower() != "true":
+            PDC.objects.filter(client_id=client_id).delete()
         for row in rows:
             # A cheque number identifies a PDC entry for a client.  Use the
             # full row as a deterministic fallback when it is absent.

@@ -22,6 +22,8 @@ def upload_acc_sales_types(request):
     # Upsert by the source-system key.  Keeping the existing rows avoids the
     # table-wide client delete and its lock contention during concurrent syncs.
     with transaction.atomic():
+        if request.GET.get("append", "").lower() != "true":
+            AccSalesType.objects.filter(client_id=client_id).delete()
         for row in data:
             cd = row.get("cd")
             if not cd:
