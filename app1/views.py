@@ -403,7 +403,6 @@ class UploadAccTtServicemasterAPI(APIView):
         Upload acc_tt_servicemaster data with enhanced error handling
         """
         try:
-            _clear_snapshot_for_new_upload(AccTtServicemaster, client_id, request)
             data = request.data
             client_id = request.query_params.get('client_id')
             
@@ -411,6 +410,11 @@ class UploadAccTtServicemasterAPI(APIView):
             if not client_id:
                 logger.error("Missing client_id in request")
                 return Response({"error": "Missing client_id"}, status=400)
+
+            # Resolve the client before clearing the previous snapshot.  The
+            # old order referenced the local variable before assignment and
+            # made every non-empty upload fail with HTTP 500.
+            _clear_snapshot_for_new_upload(AccTtServicemaster, client_id, request)
             
             if not isinstance(data, list):
                 logger.error(f"Expected list but got {type(data)}")
